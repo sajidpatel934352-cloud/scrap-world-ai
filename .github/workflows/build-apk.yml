@@ -87,7 +87,7 @@ jobs:
           }
           EOF
           - name: Build APK
-        run: |
+          run: |
           mkdir -p app/src/main
           cat > app/src/main/AndroidManifest.xml <<'EOF'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
