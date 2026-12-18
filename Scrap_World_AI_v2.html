@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Scrap World AI</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101820;color:#fff;font-family:Arial,sans-serif;touch-action:none}
+#game{position:fixed;inset:0}canvas{display:block}
+.panel{position:fixed;background:rgba(8,17,25,.88);border:1px solid #6b8795;border-radius:16px;padding:16px;box-shadow:0 8px 30px #0008}
+#menu{inset:0;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#0c1720dd,#142a34dd);z-index:5}
+.card{width:min(92vw,440px);text-align:center}
+h1{font-size:clamp(30px,8vw,48px);margin:4px 0;color:#ffc247;text-shadow:0 3px #633}
+.sub{color:#c6d5dc;margin:6px 0 20px}
+button{border:0;border-radius:12px;padding:13px 16px;font-weight:700;font-size:16px;background:#f0a92d;color:#1c2023;margin:5px;min-width:112px}
+button.secondary{background:#29414d;color:white;border:1px solid #76909c}
+button:active{transform:scale(.97)}
+#hud{display:none;inset:10px 10px auto 10px;z-index:2;pointer-events:none}
+.pill{display:inline-block;background:#09141dcc;border:1px solid #68808c;border-radius:10px;padding:8px 10px;margin:3px;font-size:13px}
+#hint{position:fixed;left:50%;top:82px;transform:translateX(-50%);z-index:2;background:#08131dcc;padding:9px 12px;border-radius:10px;font-size:13px;text-align:center;max-width:90vw}
+#controls{display:none;position:fixed;inset:auto 12px 16px 12px;z-index:3;align-items:end;justify-content:space-between;pointer-events:none}
+#stick{width:126px;height:126px;border-radius:50%;background:#dce8ef33;border:2px solid #dce8ef88;position:relative;pointer-events:auto;touch-action:none}
+#knob{position:absolute;width:52px;height:52px;border-radius:50%;background:#ffc247dd;left:35px;top:35px;border:2px solid white}
+.actions{display:grid;grid-template-columns:repeat(2,72px);gap:8px;pointer-events:auto}
+.actions button{min-width:0;width:72px;height:58px;padding:4px;font-size:12px;background:#173744eF;color:#fff;border:1px solid #9db3bd}
+#toast{position:fixed;left:50%;bottom:158px;transform:translateX(-50%);background:#09141dee;padding:10px 14px;border-radius:10px;z-index:4;display:none}
+#lang{position:absolute;right:12px;top:12px}
+#onlineNote{font-size:12px;color:#ffd98c;line-height:1.4;margin-top:12px}
+@media(min-width:700px){#controls{max-width:900px;left:50%;transform:translateX(-50%)}}
+</style>
+</head>
+<body>
+<div id="game"></div>
+<div id="menu" class="panel">
+ <div class="card">
+  <button id="lang" class="secondary">हिंदी / EN</button>
+  <h1>♻ SCRAP WORLD AI</h1>
+  <div class="sub" id="tagline">Build your scrapyard empire</div>
+  <p id="desc">Collect scrap • Sell it • Upgrade your gear</p>
+  <button id="start">▶ PLAY / खेलें</button>
+  <button id="how" class="secondary">HOW TO PLAY</button>
+  <div id="onlineNote">4-player online mode: planned next step. This prototype is currently offline.</div>
+ </div>
+</div>
+<div id="hud">
+ <span class="pill" id="money">💰 Cash: 0</span>
+ <span class="pill" id="scrap">♻ Scrap: 0 / 10</span>
+ <span class="pill" id="gear">🎒 Bag Lv.1</span>
+</div>
+<div id="hint">Move with joystick • Tap COLLECT near scrap</div>
+<div id="controls">
+ <div id="stick"><div id="knob"></div></div>
+ <div class="actions">
+  <button id="collect">✋<br>COLLECT</button><button id="sell">💰<br>SELL</button>
+  <button id="tractor">🚜<br>TRACTOR</button><button id="upgrade">⬆<br>UPGRADE</button>
+ </div>
+</div>
+<div id="toast"></div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script>
+(()=> {
+const $=id=>document.getElementById(id);
+let hindi=false,started=false,cash=0,scrap=0,capacity=10,level=1,speed=4,driving=false;
+const scene=new THREE.Scene(); scene.background=new THREE.Color(0x9bc4cf); scene.fog=new THREE.Fog(0x9bc4cf,35,100);
+const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,200);
+const renderer=new THREE.WebGLRenderer({antialias:true}); renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));renderer.setSize(innerWidth,innerHeight);$('game').appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xffffff,0x53606a,2));
+const sun=new THREE.DirectionalLight(0xffffff,2.2);sun.position.set(-10,20,12);scene.add(sun);
+const mat=(c,r=.8)=>new THREE.MeshStandardMaterial({color:c,roughness:r});
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(120,120),mat(0x65735b));ground.rotation.x=-Math.PI/2;ground.position.y=-.12;scene.add(ground);
+const grid=new THREE.GridHelper(120,60,0x425344,0x77836b);grid.position.y=-.1;scene.add(grid);
+function box(x,y,z,sx,sy,sz,color){let m=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),mat(color));m.position.set(x,y,z);scene.add(m);return m}
+for(let i=0;i<14;i++){let x=(Math.random()-.5)*75,z=(Math.random()-.5)*75;let h=1+Math.random()*3;box(x,h/2,z,2+Math.random()*3,h,2+Math.random()*3,[0x69757b,0x8b6746,0x526b70,0x9a8051][i%4])}
+for(let i=0;i<8;i++){box(-18+i*5,2,-23,4,4,1,0x53616a);box(-18+i*5,4.1,-23,4,.25,1,0xd18a37)}
+// furnace
+box(12,1.5,-12,5,3,5,0x4b5358);box(12,2.3,-9.4,2,1,.3,0xe86a26);
+const furnaceLabel=box(12,3.5,-12,3,.5,.3,0xf0ad37);
+// scrap heaps
+const piles=[];
+for(let i=0;i<13;i++){let x=(Math.random()-.5)*35,z=(Math.random()-.5)*35;if(Math.hypot(x,z)<7){x+=12;z+=8}
+ let g=new THREE.Group();g.position.set(x,0,z);scene.add(g);
+ for(let j=0;j<5;j++){let m=new THREE.Mesh(new THREE.DodecahedronGeometry(.45+Math.random()*.45),mat([0x87949a,0x98734b,0x586e76][j%3]));m.position.set((Math.random()-.5)*1.7,.4+Math.random()*.5,(Math.random()-.5)*1.7);m.rotation.set(Math.random(),Math.random(),Math.random());g.add(m)}
+ piles.push(g);
+}
+// worker character
+const player=new THREE.Group();scene.add(player);
+let body=new THREE.Mesh(new THREE.CapsuleGeometry(.42,.85,4,8),mat(0xe47a25));body.position.y=1.15;player.add(body);
+let head=new THREE.Mesh(new THREE.SphereGeometry(.32,16,12),mat(0xc78d65));head.position.y=1.95;player.add(head);
+let helmet=new THREE.Mesh(new THREE.SphereGeometry(.36,16,8,0,Math.PI*2,0,Math.PI/2),mat(0xf4c542));helmet.position.y=2.18;player.add(helmet);
+let legs=[];for(let x of [-.2,.2]){let l=new THREE.Mesh(new THREE.BoxGeometry(.22,.65,.25),mat(0x273b49));l.position.set(x,.38,0);player.add(l);legs.push(l)}
+// tractor
+const tractor=new THREE.Group();scene.add(tractor);tractor.position.set(5,0,5);tractor.visible=false;
+box; // tractor geometry
+let chassis=new THREE.Mesh(new THREE.BoxGeometry(2.5,.7,1.5),mat(0x347b42));chassis.position.y=.9;tractor.add(chassis);
+let cabin=new THREE.Mesh(new THREE.BoxGeometry(1,.9,1.25),mat(0x9bc4cf));cabin.position.set(-.35,1.65,0);tractor.add(cabin);
+for(let x of [-.8,.8])for(let z of [-.75,.75]){let w=new THREE.Mesh(new THREE.CylinderGeometry(.42,.42,.25,16),mat(0x202326));w.rotation.z=Math.PI/2;w.position.set(x,.45,z);tractor.add(w)}
+// decorative bot and drone
+const bot=new THREE.Group();scene.add(bot);bot.position.set(-5,0,-4);
+let bb=new THREE.Mesh(new THREE.BoxGeometry(.8,1,.6),mat(0x5c9da5));bb.position.y=.8;bot.add(bb);
+let bh=new THREE.Mesh(new THREE.BoxGeometry(.65,.4,.55),mat(0x9ac5c8));bh.position.y=1.55;bot.add(bh);
+const drone=new THREE.Group();scene.add(drone);drone.position.set(-8,4,2);
+let core=new THREE.Mesh(new THREE.BoxGeometry(.7,.25,.7),mat(0x344e60));drone.add(core);
+for(let a=0;a<4;a++){let arm=new THREE.Mesh(new THREE.BoxGeometry(1.2,.08,.08),mat(0x344e60));arm.rotation.y=a*Math.PI/2;drone.add(arm)}
+let joy={x:0,y:0,active:false},last=0;
+function updateHud(){$('money').textContent=(hindi?'💰 पैसे: ':'💰 Cash: ')+cash;$('scrap').textContent=(hindi?'♻ कबाड़: ':'♻ Scrap: ')+scrap+' / '+capacity;$('gear').textContent=(hindi?'🎒 बैग स्तर ':'🎒 Bag Lv.')+level}
+function toast(t){$('toast').textContent=t;$('toast').style.display='block';setTimeout(()=>$('toast').style.display='none',1700)}
+function nearPile(){let best=null,d=3;for(let p of piles){let q=p.position.distanceTo(player.position);if(q<d){d=q;best=p}}return best}
+$('lang').onclick=()=>{hindi=!hindi;$('tagline').textContent=hindi?'अपना स्क्रैप यार्ड साम्राज्य बनाएं':'Build your scrapyard empire';$('desc').textContent=hindi?'कबाड़ उठाएँ • बेचें • सामान अपग्रेड करें':'Collect scrap • Sell it • Upgrade your gear';$('start').textContent=hindi?'▶ खेलें':'▶ PLAY';$('how').textContent=hindi?'कैसे खेलें':'HOW TO PLAY';$('hint').textContent=hindi?'जॉयस्टिक से चलें • कबाड़ के पास COLLECT दबाएँ':'Move with joystick • Tap COLLECT near scrap';$('collect').innerHTML=hindi?'✋<br>उठाएँ':'✋<br>COLLECT';$('sell').innerHTML=hindi?'💰<br>बेचें':'💰<br>SELL';$('tractor').innerHTML=hindi?'🚜<br>ट्रैक्टर':'🚜<br>TRACTOR';$('upgrade').innerHTML=hindi?'⬆<br>अपग्रेड':'⬆<br>UPGRADE';updateHud()};
+$('how').onclick=()=>toast(hindi?'कबाड़ के पास जाएँ, उठाएँ और भट्टी पर बेचें।':'Walk near scrap, collect it, then sell at the furnace.');
+$('start').onclick=()=>{started=true;$('menu').style.display='none';$('hud').style.display='block';$('controls').style.display='flex';updateHud();};
+$('collect').onclick=()=>{let p=nearPile();if(!p){toast(hindi?'कबाड़ के पास जाएँ':'Move closer to scrap');return}if(scrap>=capacity){toast(hindi?'बैग भर गया!':'Bag full!');return}scrap++;let n=p.children.length;if(n){p.remove(p.children[n-1]);}if(!p.children.length){scene.remove(p);piles.splice(piles.indexOf(p),1)}updateHud()};
+$('sell').onclick=()=>{if(player.position.distanceTo(new THREE.Vector3(12,0,-12))>8){toast(hindi?'भट्टी के पास जाएँ':'Go near the furnace');return}if(!scrap){toast(hindi?'पहले कबाड़ उठाएँ':'Collect scrap first');return}let earned=scrap*10;cash+=earned;scrap=0;updateHud();toast((hindi?'कमाई: ':'Earned: ')+earned)};
+$('upgrade').onclick=()=>{let cost=level*50;if(cash<cost){toast((hindi?'ज़रूरत: ':'Need: ')+cost+' 💰');return}cash-=cost;level++;capacity+=5;speed+=.4;updateHud();toast(hindi?'बैग और गति अपग्रेड!':'Bag and speed upgraded!')};
+$('tractor').onclick=()=>{if(player.position.distanceTo(tractor.position)>4&&!driving){toast(hindi?'ट्रैक्टर के पास जाएँ':'Move near tractor');return}driving=!driving;tractor.visible=driving;if(driving){tractor.position.copy(player.position);toast(hindi?'ट्रैक्टर मोड':'Tractor mode')}else{player.position.copy(tractor.position);toast(hindi?'पैदल मोड':'On foot')}};
+const stick=$('stick'),knob=$('knob');
+function setJoy(e){let r=stick.getBoundingClientRect(),x=e.clientX-(r.left+r.width/2),y=e.clientY-(r.top+r.height/2),len=Math.hypot(x,y),max=42;if(len>max){x=x/len*max;y=y/len*max}joy.x=x/max;joy.y=y/max;knob.style.transform=`translate(${x}px,${y}px)`}
+stick.addEventListener('pointerdown',e=>{joy.active=true;stick.setPointerCapture(e.pointerId);setJoy(e)});
+stick.addEventListener('pointermove',e=>{if(joy.active)setJoy(e)});
+stick.addEventListener('pointerup',()=>{joy.active=false;joy.x=joy.y=0;knob.style.transform='translate(0,0)'});
+function resize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)}addEventListener('resize',resize);
+function loop(t){requestAnimationFrame(loop);let dt=Math.min((t-last)/1000||0,.04);last=t;
+if(started){let obj=driving?tractor:player;let dx=joy.x, dz=joy.y;obj.position.x+=dx*speed*dt;obj.position.z+=dz*speed*dt;if(Math.abs(dx)+Math.abs(dz)>.08){obj.rotation.y=Math.atan2(dx,dz);if(!driving){legs[0].rotation.x=Math.sin(t*.012)*.5;legs[1].rotation.x=-legs[0].rotation.x}}
+let target=driving?tractor.position:player.position;let desired=new THREE.Vector3(target.x,target.y+5.5,target.z+9);camera.position.lerp(desired,.09);camera.lookAt(target.x,target.y+1,target.z);
+drone.position.x=-8+Math.sin(t*.0007)*2;drone.position.z=2+Math.cos(t*.0007)*2;
+}
+renderer.render(scene,camera)}
+camera.position.set(0,7,12);camera.lookAt(0,0,0);requestAnimationFrame(loop);
+})();
+</script>
+</body></html>
