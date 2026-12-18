@@ -32,80 +32,50 @@ jobs:
 
           cp Scrap_World_AI_v2.html app/src/main/assets/index.html
 
-          echo "pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
-          dependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS); repositories { google(); mavenCentral() } }
+          cat > settings.gradle <<'EOF'
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
           rootProject.name = 'ScrapWorldAI'
-          include ':app'" > settings.gradle
+          include ':app'
+          EOF
 
-          echo "plugins {
-            id 'com.android.application' version '8.7.3' apply false
-          }" > build.gradle
+          cat > build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application' version '8.7.3' apply false
+          }
+          EOF
 
-          echo "plugins {
-            id 'com.android.application'
+          cat > app/build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application'
           }
           android {
-            namespace 'com.scrapworld.ai'
-            compileSdk 35
-            defaultConfig {
-              applicationId 'com.scrapworld.ai'
-              minSdk 23
-              targetSdk 35
-              versionCode 1
-              versionName '1.0'
-            }
-          }" > app/build.gradle
-
-          echo '<manifest xmlns:android="http://schemas.android.com/apk/res/android">
-          <uses-permission android:name="android.permission.INTERNET"/>
-          <application android:theme="@android:style/Theme.Material.Light.NoActionBar" android:label="Scrap World AI" android:usesCleartextTraffic="true">
-          <activity android:name=".MainActivity" android:exported="true">
-          <intent-filter>
-          <action android:name="android.intent.action.MAIN"/>
-          <category android:name="android.intent.category.LAUNCHER"/>
-          </intent-filter>
-          </activity>
-          </application>
-          </manifest>' > app/src/main/AndroidManifest.xmlcat > app/src/main/java/com/scrapworld/ai/MainActivity.java <<'EOF'
-          package com.scrapworld.ai;
-          import android.app.Activity;
-          import android.os.Bundle;
-          import android.webkit.WebView;
-          import android.webkit.WebSettings;
-          import android.webkit.WebViewClient;
-
-          public class MainActivity extends Activity {
-            public void onCreate(Bundle b) {
-              super.onCreate(b);
-              WebView w = new WebView(this);WebSettings s = w.getSettings();
-              s.setJavaScriptEnabled(true);
-              s.setDomStorageEnabled(true);
-              w.setWebViewClient(new WebViewClient());
-              setContentView(w);
-              w.loadUrl("file:///android_asset/index.html");
-            }
+              namespace 'com.scrapworld.ai'
+              compileSdk 35
+              defaultConfig {
+                  applicationId 'com.scrapworld.ai'
+                  minSdk 23
+                  targetSdk 35
+                  versionCode 1
+                  versionName '1.0'
+              }
           }
-              EOF
-           - name: Build APK
-             run: |
-          mkdir -p app/src/main
+          EOF
+
           cat > app/src/main/AndroidManifest.xml <<'EOF'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
               <uses-permission android:name="android.permission.INTERNET"/>
-              <application android:theme="@android:style/Theme.Material.Light.NoActionBar" android:label="Scrap World AI">
-                  <activity android:name=".MainActivity" android:exported="true">
-                      <intent-filter>
-                          <action android:name="android.intent.action.MAIN"/>
-                          <category android:name="android.intent.category.LAUNCHER"/>
-                      </intent-filter>
-                  </activity>
-              </application>
-          </manifest>
-          EOF
-          gradle --no-daemon assembleDebug
-
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: Scrap-World-AI-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+              <application
+                  android:theme="@android:style/Theme.Material.Light.NoActionBar"
